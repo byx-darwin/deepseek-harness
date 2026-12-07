@@ -8,7 +8,7 @@
  */
 
 import type { Readable, Writable } from 'node:stream'
-import type { ContentBlock } from '@deepseek-ai/dsh-llm'
+import type { ContentBlock, TokenUsage } from '@deepseek-ai/dsh-llm'
 import type { SubagentResult } from '@deepseek-ai/dsh-subagent'
 import { JsonRpcLineTransport } from '@deepseek-ai/dsh-sdk-protocol'
 import type { CodexPermissionMode } from './run.ts'
@@ -192,6 +192,7 @@ async function raceAbort<T>(pending: Promise<T>, signal: AbortSignal): Promise<T
 export class CodexAppServerWire {
   private readonly transport: JsonRpcLineTransport
   private readonly fatal = Promise.withResolvers<never>()
+  private usage: TokenUsage | undefined
   private threadId: string | undefined
   private turnId: string | undefined
   private pendingTurnId: string | undefined
@@ -370,7 +371,7 @@ export class CodexAppServerWire {
       this.recordFailure({ stage: 'turn', category: 'invalid-result' })
       throw new Error('subagent-codex: Codex completed without a final answer')
     }
-    return { output, stopReason: 'completed' }
+    return { output, stopReason: 'completed', ...(this.usage ? { usage: this.usage } : {}) }
   }
 
   /**
@@ -634,6 +635,29 @@ export class CodexAppServerWire {
     params: JsonObject,
     order?: number,
   ): void {
+    if (method === 'thread/tokenUsage/updated') {
+      if (params.threadId !== this.threadId || params.turnId !== this.turnId) return
+      const total = object(object(params.tokenUsage, 'token usage').total, 'token usage total')
+      const count = (key: string): number => {
+        const value = total[key]
+        if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+          throw new Error(`subagent-codex: invalid usage counter ${key}`)
+        }
+        return value
+      }
+      const input = count('inputTokens')
+      const cache = count('cachedInputTokens')
+      const output = count('outputTokens')
+      const reasoning = count('reasoningOutputTokens')
+      const aggregate = count('totalTokens')
+      if (cache > input || reasoning > output || aggregate !== input + output) {
+        throw new Error('subagent-codex: inconsistent usage counters')
+      }
+      // Codex reports cumulative thread totals. Replace, rather than sum, updates.
+      this.usage = { inputTokens: input - cache, cacheReadTokens: cache,
+        outputTokens: output, reasoningTokens: reasoning, totalTokens: aggregate }
+      return
+    }
     if (method === 'turn/started') {
       const threadId = string(params.threadId, 'turn/started thread id')
       if (threadId !== this.threadId) return

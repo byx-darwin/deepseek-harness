@@ -79,6 +79,8 @@ The `one-shot` policy keeps omitted or `false` `run_in_background` calls in the 
 
 ### What you get
 
+A programmatic Codex result includes optional provider-reported `usage` from the cumulative thread token counters. Input excludes cached input; output includes reasoning. The latest cumulative update replaces earlier updates. Missing usage is unknown, not zero; failed or cancelled runs may have no usage.
+
 A foreground call gives the model the selected final Codex answer, or an error with the stop reason and optional safe diagnostic for a failed run. A background call first returns a Job id; the generic job controls later deliver a completion notice and expose the same final answer or failed status through `job_output`. Codex commentary, reasoning, tool activity, raw stderr, and workspace diffs never enter the parent session.
 
 ### Failure and recovery

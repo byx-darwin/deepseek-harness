@@ -787,11 +787,19 @@ describe('CodexAppServerWire', () => {
       agentMessage('unphased', null),
       agentMessage('first final', 'final_answer'),
       agentMessage('last final', 'final_answer'),
+      { method: 'thread/tokenUsage/updated', params: { threadId: 'thread-1', turnId: 'turn-1',
+        tokenUsage: { total: { inputTokens: 100, cachedInputTokens: 20, outputTokens: 30,
+          reasoningOutputTokens: 10, totalTokens: 130 } } } },
+      { method: 'thread/tokenUsage/updated', params: { threadId: 'thread-1', turnId: 'turn-1',
+        tokenUsage: { total: { inputTokens: 120, cachedInputTokens: 20, outputTokens: 40,
+          reasoningOutputTokens: 15, totalTokens: 160 } } } },
+      { method: 'thread/tokenUsage/updated', params: { threadId: 'other', turnId: 'turn-1', tokenUsage: {} } },
       turnCompleted('completed'),
     )
     await expect(result).resolves.toEqual({
       output: [{ type: 'text', text: 'last final' }],
       stopReason: 'completed',
+      usage: { inputTokens: 100, cacheReadTokens: 20, outputTokens: 40, reasoningTokens: 15, totalTokens: 160 },
     })
     expect(wire.collectOutput()).toEqual([{ type: 'text', text: 'last final' }])
     wire.close()
